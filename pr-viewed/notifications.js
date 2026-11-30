@@ -1,6 +1,6 @@
 // GitHub notifications page (/notifications):
-//  - a "Merged を Done (N)" button next to "Select all" that marks every listed
-//    notification of a merged pull request as Done
+//  - a "Merged/Closed を Done (N)" button next to "Select all" that marks every
+//    listed notification of a merged or closed (unmerged) pull request as Done
 //  - a Done button on the left of each row, next to its checkbox; GitHub's own
 //    Done (a hover action on the right) is hidden on rows that got one
 // Both just click GitHub's own Done button of the row, so GitHub does the work.
@@ -9,6 +9,7 @@
 //   row         li.notifications-list-item
 //   checkbox    input.js-notification-bulk-action-check-item (left of the row)
 //   merged PR   .octicon-git-merge (the row's state icon)
+//   closed PR   .octicon-git-pull-request-closed (unmerged; state icon)
 //   Done        [title="Done"] button inside the row (hover action, right)
 //   header      input.js-notifications-mark-all-prompt ("Select all" checkbox)
 (function () {
@@ -19,11 +20,12 @@
   const DONE = '[title="Done"], button[aria-label="Done"]'; // GitHub's (ours never match)
   const ROW_BTN = 'prv-row-done';
   const LEFT = 'prv-left-done'; // row class: hides GitHub's Done (notifications.css)
+  const FINISHED = '.octicon-git-merge, .octicon-git-pull-request-closed'; // row state icons
 
   const isNotifications = () => /^\/notifications(?:\/|$)/.test(location.pathname);
 
-  // Octicons (16px). The merge icon has no `octicon-git-merge` class, so it is
-  // never mistaken for a row's merged-state icon.
+  // Octicons (16px). Our icons carry no `octicon-git-*` class, so they are
+  // never mistaken for a row's state icon.
   const MERGE_PATH =
     'M5.45 5.154A4.25 4.25 0 0 0 9.25 7.5h1.378a2.251 2.251 0 1 1 0 1.5H9.25A5.734 5.734 0 0 1 5 7.123v3.505a2.25 2.25 0 1 1-1.5 0V5.372a2.25 2.25 0 1 1 1.95-.218ZM4.25 13.5a.75.75 0 1 0 0-1.5.75.75 0 0 0 0 1.5Zm8.5-4.5a.75.75 0 1 0 0-1.5.75.75 0 0 0 0 1.5ZM5 3.25a.75.75 0 1 0 0 .001Z';
   const CHECK_PATH =
@@ -92,12 +94,12 @@
     }
   }
 
-  // ------------------------------------------- "Merged を Done" (header)
+  // ------------------------------------ "Merged/Closed を Done" (header)
 
-  /** Rows of merged PRs that still have a Done button (not yet handled). */
-  function mergedRows() {
+  /** Rows of merged / closed PRs that still have a Done button (not yet handled). */
+  function finishedRows() {
     return [...document.querySelectorAll(ROW)].filter(
-      (row) => !row.dataset.prvDone && row.querySelector('.octicon-git-merge') && row.querySelector(DONE),
+      (row) => !row.dataset.prvDone && row.querySelector(FINISHED) && row.querySelector(DONE),
     );
   }
 
@@ -118,13 +120,13 @@
     btn.type = 'button';
     btn.className = 'btn btn-sm';
     btn.style.marginLeft = '8px';
-    btn.title = 'このページに表示中の通知のうち、マージ済み PR の通知をまとめて Done にする';
+    btn.title = 'このページに表示中の通知のうち、マージ済み / クローズ済みの PR の通知をまとめて Done にする';
     btn.append(svg, document.createElement('span'));
     btn.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();
       // Click every Done button synchronously, before GitHub re-renders the list.
-      mergedRows().forEach(markDone);
+      finishedRows().forEach(markDone);
       schedule();
     });
     return btn;
@@ -136,9 +138,9 @@
       btn = createMergedButton();
       if (!mount(btn)) return;
     }
-    const n = mergedRows().length;
+    const n = finishedRows().length;
     const label = btn.querySelector('span');
-    const text = `Merged を Done (${n})`;
+    const text = `Merged/Closed を Done (${n})`;
     if (label.textContent !== text) label.textContent = text;
     if (btn.disabled !== (n === 0)) btn.disabled = n === 0;
   }

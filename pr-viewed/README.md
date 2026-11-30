@@ -49,7 +49,8 @@ GitHub PR の **Files changed** を開いたときに、[difit](https://github.c
   - 対象は今表示しているページの通知だけ。Open / Draft の PR や Issue には触らない
 - **行ごとの Done を左に**: 各通知のチェックボックスの右に ✓ ボタンを出す。押すとその通知を Done にする。右側 (ホバー時) の GitHub の Done ボタンは隠す
 - **Version Upgrade PR を別の表に**: タイトルが「Update … to v…」(Renovate) /「Bump … from … to …」(Dependabot) の PR の通知を、GitHub の一覧のすぐ下の「Version Upgrade (N)」の表に移す
-  - 行そのものを移しているので、チェックボックス・リンク・Done はそのまま使える。「Select all」も両方の表に効く
+  - 行そのものを移しているので、チェックボックス・リンク・行ごとの Done はそのまま使える
+  - この表には専用の **Select all** と **Done (N)** (チェックした通知を Done) がある。GitHub 側の「Select all」と一括操作はこの表の行には効かない
   - 対象は今表示しているページの通知だけ (ページ送りの位置は変わらない)
 - Done ボタンはどちらも、中では GitHub の各行の Done ボタンを押しているだけ (Done タブから Inbox に戻せる)
 

@@ -153,6 +153,9 @@
   // ------------------------------------------- version-up table (below)
   // The rows themselves are moved, not copied, so their checkbox, link and Done
   // form keep working: GitHub handles those with listeners on the document.
+  // Their checkboxes lose `data-check-all-item`, so GitHub's "Select all" (and
+  // its bulk actions) cover only GitHub's own list; this table has its own
+  // "Select all" and "Done" for the checked rows.
 
   const UPDATES = 'prv-updates';
   const PR_ICON = '[class*="octicon-git-pull-request"], .octicon-git-merge';
@@ -163,20 +166,78 @@
   const isVersionUp = (row) =>
     !!row.querySelector(PR_ICON) && VERSION_UP.test(row.querySelector('.markdown-title')?.textContent || '');
 
+  /** Checkboxes of the table's rows that are not being marked Done. */
+  const updateChecks = (own) =>
+    [...own.querySelectorAll(`${ROW} ${CHECK}`)].filter((c) => !c.closest(ROW).dataset.prvDone);
+
   function createUpdatesBox() {
     const box = document.createElement('div');
     box.id = UPDATES;
     box.className = 'Box mx-0 mt-0 tmp-mb-3 overflow-hidden';
+
+    // Same markup as GitHub's header, so the checkbox lines up with the rows'.
     const header = document.createElement('div');
-    header.className = 'Box-header py-2 text-bold';
-    header.title = 'タイトルが「Update … to …」「Bump … from … to …」の PR (このページに表示中のもののみ)';
+    header.className = 'Box-header d-flex flex-items-center py-2 tmp-pl-md-0 tmp-pl-3';
+    const label = document.createElement('label');
+    label.className = 'h6 pl-0 tmp-pl-md-4';
+    const all = document.createElement('input');
+    all.type = 'checkbox';
+    all.className = 'mr-1 prv-updates-all';
+    all.autocomplete = 'off';
+    label.append(all, 'Select all');
+    const title = document.createElement('span');
+    title.className = 'prv-updates-title text-bold ml-3';
+    title.title = 'タイトルが「Update … to …」「Bump … from … to …」の PR (このページに表示中のもののみ)';
+    const done = document.createElement('button');
+    done.type = 'button';
+    done.className = 'btn btn-sm ml-3 prv-updates-done';
+    done.title = 'この表でチェックした通知を Done にする';
+    const svg = octicon(CHECK_PATH);
+    svg.style.cssText = 'margin-right: 4px; vertical-align: text-bottom';
+    done.append(svg, document.createElement('span'));
+    header.append(label, title, done);
+
     const body = document.createElement('div');
     body.className = 'Box-body p-0';
     const ul = document.createElement('ul');
     ul.className = 'list-style-none color-bg-subtle';
     body.append(ul);
     box.append(header, body);
+
+    all.addEventListener('change', () => {
+      for (const c of updateChecks(box)) c.checked = all.checked;
+      syncUpdatesHeader(box);
+    });
+    ul.addEventListener('change', (e) => {
+      if (e.target.matches(CHECK)) syncUpdatesHeader(box);
+    });
+    done.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      // Click every Done button synchronously, before GitHub re-renders the list.
+      for (const c of updateChecks(box)) if (c.checked) markDone(c.closest(ROW));
+      syncUpdatesHeader(box);
+      schedule();
+    });
     return box;
+  }
+
+  function syncUpdatesHeader(own) {
+    const checks = updateChecks(own);
+    const k = checks.filter((c) => c.checked).length;
+    const all = own.querySelector('.prv-updates-all');
+    all.checked = k > 0 && k === checks.length;
+    all.indeterminate = k > 0 && k < checks.length;
+    all.disabled = checks.length === 0;
+    const done = own.querySelector('.prv-updates-done');
+    done.disabled = k === 0;
+    const label = k ? `Done (${k})` : 'Done';
+    if (done.lastChild.textContent !== label) done.lastChild.textContent = label;
+    const n = own.querySelectorAll(`ul > ${ROW}`).length;
+    const title = own.querySelector('.prv-updates-title');
+    const text = `Version Upgrade (${n})`;
+    if (title.textContent !== text) title.textContent = text;
+    if (own.hidden !== (n === 0)) own.hidden = n === 0;
   }
 
   let srcList = null; // GitHub's <ul> the rows were last moved out of
@@ -201,13 +262,10 @@
       if (!isVersionUp(row)) continue;
       const id = row.dataset.notificationId;
       if (id) ul.querySelector(`${ROW}[data-notification-id="${CSS.escape(id)}"]`)?.remove();
+      row.querySelector(CHECK)?.removeAttribute('data-check-all-item');
       ul.append(row);
     }
-    const n = ul.querySelectorAll(ROW).length;
-    const text = `Version Upgrade (${n})`;
-    const header = own.firstElementChild;
-    if (header.textContent !== text) header.textContent = text;
-    if (own.hidden !== (n === 0)) own.hidden = n === 0;
+    syncUpdatesHeader(own);
   }
 
   // ------------------------------------------------------------ wiring

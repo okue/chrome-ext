@@ -204,7 +204,7 @@
       ul.append(row);
     }
     const n = ul.querySelectorAll(ROW).length;
-    const text = `バージョンアップ (${n})`;
+    const text = `Version Upgrade (${n})`;
     const header = own.firstElementChild;
     if (header.textContent !== text) header.textContent = text;
     if (own.hidden !== (n === 0)) own.hidden = n === 0;

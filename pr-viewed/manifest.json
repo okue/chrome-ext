@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "PR Auto Viewed (difit rules)",
   "version": "0.3.0",
-  "description": "GitHub PR の Files changed で、difit と同じルール（lock / 生成ファイル / 削除ファイル等）に当てはまるファイルを自動で Viewed にして折りたたむ。通知ページでマージ済み / クローズ済み PR の通知を一括 Done、バージョンアップ PR を別の表に分ける",
+  "description": "GitHub PR の Files changed で、difit と同じルール（lock / 生成ファイル / 削除ファイル等）に当てはまるファイルを自動で Viewed にして折りたたむ。通知ページでマージ済み / クローズ済み PR の通知を一括 Done、Version Upgrade PR を別の表に分ける",
   "icons": {
     "16": "icons/icon16.png",
     "32": "icons/icon32.png",

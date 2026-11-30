@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Fullpage Capture",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "ページ全体のスクロールキャプチャ / クリップボードの画像を、切り抜き・注釈・黒塗りしてから保存/コピーする。外部通信なし。",
   "icons": {
     "16": "icons/icon16.png",

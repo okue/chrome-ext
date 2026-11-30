@@ -57,14 +57,20 @@ async function capture(tab) {
   const page = await inPage(tab.id, preparePage);
   if (!page) throw new Error('このページではキャプチャできません (chrome:// や Web Store など)');
 
-  const vh = page.viewportHeight;
+  // clip: スクロールする枠が画面上に見えている範囲 (CSS px)。ページ全体がスクロールするなら画面全体
+  const { clip, viewportHeight: vh } = page;
+  // 遅延読み込みで高さが変わることがあるので、高さは先読みの後で測り直したものを使う
+  await setBadge('…');
+  const contentHeight = await inPage(tab.id, preloadPage, [clip.height]);
+  const below = vh - (clip.top + clip.height); // 枠より下 (フッター等)。ページ全体スクロールなら 0
+  const fullHeight = clip.top + contentHeight + below;
   // 上限を超える長さは切り捨てる (devicePixelRatio で概算)
   const maxCssHeight = Math.floor(MAX_CANVAS_DIM / page.dpr);
-  const truncated = page.height > maxCssHeight;
-  const totalHeight = Math.min(page.height, maxCssHeight);
+  const truncated = fullHeight > maxCssHeight;
+  const totalHeight = Math.min(fullHeight, maxCssHeight);
 
   const positions = [];
-  for (let y = 0; y < totalHeight; y += vh) positions.push(y);
+  for (let y = 0; y < contentHeight && clip.top + y < totalHeight; y += clip.height) positions.push(y);
 
   let canvas, ctx, scale;
   let lastCaptureAt = 0;
@@ -83,11 +89,25 @@ async function capture(tab) {
       if (!canvas) {
         // 実画像の幅から倍率を決める (ズーム倍率も含めて正確)
         scale = bmp.width / page.viewportWidth;
-        canvas = new OffscreenCanvas(bmp.width, Math.min(Math.round(totalHeight * scale), MAX_CANVAS_DIM));
+        canvas = new OffscreenCanvas(
+          Math.round(clip.width * scale),
+          Math.min(Math.round(totalHeight * scale), MAX_CANVAS_DIM),
+        );
         ctx = canvas.getContext('2d');
       }
-      // 最後のコマはページ末尾でスクロールが止まるので、実際の位置に描けば重なりは上書きされる
-      ctx.drawImage(bmp, 0, Math.round(actualY * scale));
+      // 画面の縦 [sy, sy + sh) の帯 (横は clip の範囲) を、出力画像の dy に描く (単位は CSS px)
+      const draw = (sy, sh, dy) => {
+        if (sh <= 0) return;
+        const sx = Math.round(clip.left * scale);
+        const sw = Math.round(clip.width * scale);
+        const y0 = Math.round(sy * scale);
+        const h = Math.round((sy + sh) * scale) - y0;
+        ctx.drawImage(bmp, sx, y0, sw, h, 0, Math.round(dy * scale), sw, h);
+      };
+      if (i === 0) draw(0, clip.top, 0); // 枠より上 (ヘッダー等)
+      // 最後のコマは末尾でスクロールが止まるので、実際の位置に描けば重なりは上書きされる
+      draw(clip.top, clip.height, clip.top + actualY);
+      if (i === positions.length - 1) draw(clip.top + clip.height, below, clip.top + contentHeight); // 枠より下
       bmp.close();
       await setBadge(`${Math.round(((i + 1) / positions.length) * 100)}%`);
     }
@@ -110,52 +130,127 @@ async function capture(tab) {
 
 function preparePage() {
   const de = document.documentElement;
-  const save = (prop) => [prop, de.style.getPropertyValue(prop), de.style.getPropertyPriority(prop)];
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+
+  // ページ全体ではなく内側の枠がスクロールするサイト (管理画面など) は、その枠をスクロールする。
+  // 条件: ページ全体よりスクロール量が多い / 画面内に縦に収まっている / 画面の 1/4 以上を占める。複数あれば一番大きいもの
+  const docScroll = (document.scrollingElement ?? de).scrollHeight - vh;
+  let scroller = null;
+  let bestArea = vw * vh * 0.25;
+  for (const el of document.querySelectorAll('body, body *')) {
+    if (el.scrollHeight - el.clientHeight <= Math.max(docScroll, 1)) continue;
+    if (!/auto|scroll|overlay/.test(getComputedStyle(el).overflowY)) continue;
+    const r = el.getBoundingClientRect();
+    if (r.top < -1 || r.bottom > vh + 1) continue;
+    const area = (Math.min(r.right, vw) - Math.max(r.left, 0)) * r.height;
+    if (area > bestArea) {
+      bestArea = area;
+      scroller = el;
+    }
+  }
+
+  const styles = [];
+  const setStyle = (el, prop, value) => {
+    styles.push([el, prop, el.style.getPropertyValue(prop), el.style.getPropertyPriority(prop)]);
+    el.style.setProperty(prop, value, 'important');
+  };
   window.__fpc = {
     scrollX: window.scrollX,
     scrollY: window.scrollY,
-    htmlStyles: [save('overflow'), save('scroll-behavior')],
-    hidden: [],
+    scroller,
+    scrollerTop: scroller?.scrollTop ?? 0,
+    styles,
+    setStyle,
     fixedHidden: false,
+    // スクロールする中身の高さ (CSS px)
+    measureHeight: () => (scroller ? scroller.scrollHeight : Math.max(de.scrollHeight, document.body?.scrollHeight ?? 0)),
   };
-  de.style.setProperty('overflow', 'hidden', 'important'); // スクロールバーを写さない
-  de.style.setProperty('scroll-behavior', 'auto', 'important'); // smooth scroll を無効化
+  // スクロールバーを写さない。overflow: hidden は使わない: body { overflow: auto } のページ (Grafana 12 など) は
+  // html が overflow: visible のときだけ body の overflow がビューポートに引き継がれて window がスクロールするので、
+  // html に overflow: hidden を付けると引き継ぎが切れて window.scrollTo が効かなくなる
+  setStyle(de, 'scrollbar-width', 'none');
+  setStyle(de, 'scroll-behavior', 'auto'); // smooth scroll を無効化
+  if (scroller) {
+    setStyle(scroller, 'scrollbar-width', 'none');
+    setStyle(scroller, 'scroll-behavior', 'auto');
+  }
+
+  // スタイル変更でレイアウトが変わり得るので、測るのは最後
+  let clip = { left: 0, top: 0, width: vw, height: vh };
+  if (scroller) {
+    const r = scroller.getBoundingClientRect();
+    const left = Math.max(0, r.left + scroller.clientLeft);
+    const right = Math.min(vw, r.left + scroller.clientLeft + scroller.clientWidth);
+    clip = { left, top: r.top + scroller.clientTop, width: right - left, height: scroller.clientHeight };
+  }
   return {
-    viewportWidth: window.innerWidth,
-    viewportHeight: window.innerHeight,
-    height: Math.max(de.scrollHeight, document.body?.scrollHeight ?? 0),
+    viewportWidth: vw,
+    viewportHeight: vh,
+    clip,
     dpr: window.devicePixelRatio,
     title: document.title,
     url: location.href,
   };
 }
 
+// 遅延読み込み (Grafana のパネル、loading="lazy" の画像など) を先に起こすため、一度最後までスクロールし、
+// 通信が落ち着くのを待ってから先頭に戻す。戻り値は読み込み後の中身の高さ
+async function preloadPage(step) {
+  const st = window.__fpc;
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const scrollTo = (y) => (st.scroller ? (st.scroller.scrollTop = y) : window.scrollTo(0, y));
+  // 通信の完了 (fetch / XHR / 画像など) を見張る。完了が QUIET_MS 途切れたら落ち着いたとみなす
+  const QUIET_MS = 1000;
+  const MAX_WAIT_MS = 8000;
+  let lastActivity = performance.now();
+  const obs = new PerformanceObserver(() => (lastActivity = performance.now()));
+  obs.observe({ type: 'resource' });
+  try {
+    for (let y = 0; y < st.measureHeight(); y += step) {
+      scrollTo(y);
+      await sleep(100);
+    }
+    const start = performance.now();
+    while (performance.now() - lastActivity < QUIET_MS && performance.now() - start < MAX_WAIT_MS) await sleep(100);
+  } finally {
+    obs.disconnect();
+  }
+  scrollTo(0);
+  return st.measureHeight();
+}
+
 function scrollPageTo(y, hideFixed) {
   const st = window.__fpc;
   if (hideFixed && !st.fixedHidden) {
     st.fixedHidden = true;
-    for (const el of document.querySelectorAll('body *')) {
+    // 内側の枠をスクロールするときは、枠の中の要素だけ隠す (枠の外は 1 枚目から切り出すので隠さなくてよい。
+    // 枠の祖先が fixed だと、隠すと枠ごと消えてしまう)
+    // visibility: hidden は子要素が visibility: visible を持つと打ち消される (Grafana のツールバーなど) ので opacity で隠す。
+    // fixed / sticky はもともとスタッキングコンテキストを作るので、opacity を付けても重なり順は変わらない
+    const root = st.scroller ?? document.body;
+    for (const el of root.querySelectorAll('*')) {
       const pos = getComputedStyle(el).position;
-      if (pos === 'fixed' || pos === 'sticky') {
-        st.hidden.push([el, el.style.getPropertyValue('visibility'), el.style.getPropertyPriority('visibility')]);
-        el.style.setProperty('visibility', 'hidden', 'important');
-      }
+      if (pos === 'fixed' || pos === 'sticky') st.setStyle(el, 'opacity', '0');
     }
   }
-  window.scrollTo(0, y);
+  const getY = () => (st.scroller ? st.scroller.scrollTop : window.scrollY);
+  if (st.scroller) st.scroller.scrollTop = y;
+  else window.scrollTo(0, y);
   // 2 フレーム待って描画を確定させる
-  return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(window.scrollY))));
+  return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(getY()))));
 }
 
 function restorePage() {
   const st = window.__fpc;
   if (!st) return;
-  const restore = (style, [prop, value, priority]) => {
-    if (value) style.setProperty(prop, value, priority);
-    else style.removeProperty(prop);
+  const restore = (el, prop, value, priority) => {
+    if (value) el.style.setProperty(prop, value, priority);
+    else el.style.removeProperty(prop);
   };
-  for (const [el, value, priority] of st.hidden) restore(el.style, ['visibility', value, priority]);
-  for (const saved of st.htmlStyles) restore(document.documentElement.style, saved);
+  // scroll-behavior: smooth を戻す前に位置を戻す (後だとアニメーションになり、元の位置に戻りきらないことがある)
+  if (st.scroller) st.scroller.scrollTop = st.scrollerTop;
   window.scrollTo(st.scrollX, st.scrollY);
+  for (const [el, prop, value, priority] of st.styles) restore(el, prop, value, priority);
   delete window.__fpc;
 }

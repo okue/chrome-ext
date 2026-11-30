@@ -48,7 +48,10 @@ GitHub PR の **Files changed** を開いたときに、[difit](https://github.c
 - **Merged/Closed を一括 Done**: 「Select all」の右に **Merged/Closed を Done (N)** ボタンを出す。N = 表示中の通知のうち、マージ済み PR (紫のマージアイコン) とクローズ済み (未マージ) PR (赤のアイコン) のもの。押すとそれらをまとめて Done にする
   - 対象は今表示しているページの通知だけ。Open / Draft の PR や Issue には触らない
 - **行ごとの Done を左に**: 各通知のチェックボックスの右に ✓ ボタンを出す。押すとその通知を Done にする。右側 (ホバー時) の GitHub の Done ボタンは隠す
-- どちらも中では GitHub の各行の Done ボタンを押しているだけ (Done タブから Inbox に戻せる)
+- **バージョンアップ PR を別の表に**: タイトルが「Update … to v…」(Renovate) /「Bump … from … to …」(Dependabot) の PR の通知を、GitHub の一覧のすぐ下の「バージョンアップ (N)」の表に移す
+  - 行そのものを移しているので、チェックボックス・リンク・Done はそのまま使える。「Select all」も両方の表に効く
+  - 対象は今表示しているページの通知だけ (ページ送りの位置は変わらない)
+- Done ボタンはどちらも、中では GitHub の各行の Done ボタンを押しているだけ (Done タブから Inbox に戻せる)
 
 ## 仕組み
 
@@ -57,7 +60,7 @@ background.js      PR の .diff を取得・パースして判定。バッジ更
 content.js         対象ファイルの GitHub の Viewed チェックボックス / ボタンを押す
 bridge.js          ページの MAIN world で動く。新 UI の React ボタン呼び出しと file_review POST
 tree-status.js     左のファイルツリーにチェックボックスを出す (+ tree-status.css)
-notifications.js   通知ページの「Merged/Closed を Done」ボタンと行ごとの Done (+ notifications.css)
+notifications.js   通知ページの「Merged/Closed を Done」ボタン・行ごとの Done・バージョンアップの表 (+ notifications.css)
 options.html/.js   オプション画面
 lib/generated.js   difit から移植した生成ファイル判定
 lib/diff.js        diff パーサ

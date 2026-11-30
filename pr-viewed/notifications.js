@@ -3,10 +3,15 @@
 //    listed notification of a merged or closed (unmerged) pull request as Done
 //  - a Done button on the left of each row, next to its checkbox; GitHub's own
 //    Done (a hover action on the right) is hidden on rows that got one
-// Both just click GitHub's own Done button of the row, so GitHub does the work.
+//  - version-up PRs ("Update X to v1.2", "Bump X from 1 to 2") moved into a
+//    second table right below GitHub's list
+// The Done buttons just click GitHub's own Done button of the row, so GitHub
+// does the work.
 //
 // DOM (the same selectors refined-github relies on):
+//   list        .js-notifications-list (Box) > ul > row
 //   row         li.notifications-list-item
+//   title       p.markdown-title (inside the row)
 //   checkbox    input.js-notification-bulk-action-check-item (left of the row)
 //   merged PR   .octicon-git-merge (the row's state icon)
 //   closed PR   .octicon-git-pull-request-closed (unmerged; state icon)
@@ -145,10 +150,71 @@
     if (btn.disabled !== (n === 0)) btn.disabled = n === 0;
   }
 
+  // ------------------------------------------- version-up table (below)
+  // The rows themselves are moved, not copied, so their checkbox, link and Done
+  // form keep working: GitHub handles those with listeners on the document.
+
+  const UPDATES = 'prv-updates';
+  const PR_ICON = '[class*="octicon-git-pull-request"], .octicon-git-merge';
+  // Renovate: "Update dependency foo to v1.2", "Update foo digest to 1a2b3c4"
+  // Dependabot: "Bump foo from 1.0 to 1.1"
+  const VERSION_UP = /\b(?:update|bump)\b.*\bto\s+v?\d|\bupdate\b.*\bdigest to\s+[0-9a-f]{7,}/i;
+
+  const isVersionUp = (row) =>
+    !!row.querySelector(PR_ICON) && VERSION_UP.test(row.querySelector('.markdown-title')?.textContent || '');
+
+  function createUpdatesBox() {
+    const box = document.createElement('div');
+    box.id = UPDATES;
+    box.className = 'Box mx-0 mt-0 tmp-mb-3 overflow-hidden';
+    const header = document.createElement('div');
+    header.className = 'Box-header py-2 text-bold';
+    header.title = 'タイトルが「Update … to …」「Bump … from … to …」の PR (このページに表示中のもののみ)';
+    const body = document.createElement('div');
+    body.className = 'Box-body p-0';
+    const ul = document.createElement('ul');
+    ul.className = 'list-style-none color-bg-subtle';
+    body.append(ul);
+    box.append(header, body);
+    return box;
+  }
+
+  let srcList = null; // GitHub's <ul> the rows were last moved out of
+
+  function ensureUpdatesTable() {
+    const box = document.querySelector('.js-notifications-list');
+    const list = box?.querySelector('ul');
+    let own = document.getElementById(UPDATES);
+    if (!list) {
+      own?.remove();
+      return;
+    }
+    own ??= createUpdatesBox();
+    if (own.previousElementSibling !== box) box.after(own);
+    const ul = own.querySelector('ul');
+    // GitHub rendered a new list: rows still in our table are stale.
+    if (list !== srcList) {
+      ul.replaceChildren();
+      srcList = list;
+    }
+    for (const row of list.querySelectorAll(`:scope > ${ROW}`)) {
+      if (!isVersionUp(row)) continue;
+      const id = row.dataset.notificationId;
+      if (id) ul.querySelector(`${ROW}[data-notification-id="${CSS.escape(id)}"]`)?.remove();
+      ul.append(row);
+    }
+    const n = ul.querySelectorAll(ROW).length;
+    const text = `バージョンアップ (${n})`;
+    const header = own.firstElementChild;
+    if (header.textContent !== text) header.textContent = text;
+    if (own.hidden !== (n === 0)) own.hidden = n === 0;
+  }
+
   // ------------------------------------------------------------ wiring
 
   function refresh() {
     if (!isNotifications() || !document.querySelector(ROW)) return;
+    ensureUpdatesTable();
     ensureRowButtons();
     ensureMergedButton();
   }

@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2ec4b6"/>
+      <stop offset="1" stop-color="#0b7a75"/>
+    </linearGradient>
+  </defs>
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#bg)"/>
+  <!-- 後ろの紙 (コピー) -->
+  <rect x="42" y="20" width="64" height="72" rx="10" fill="#fff" fill-opacity="0.55"/>
+  <!-- 前の紙 -->
+  <rect x="22" y="36" width="64" height="72" rx="10" fill="#fff"/>
+  <!-- ベクターの曲線と端点 -->
+  <path d="M36 92 C40 56 68 88 72 52" fill="none" stroke="#0b7a75" stroke-width="7" stroke-linecap="round"/>
+  <rect x="30" y="86" width="12" height="12" rx="2" fill="#0b7a75"/>
+  <rect x="66" y="46" width="12" height="12" rx="2" fill="#0b7a75"/>
+</svg>
